@@ -697,8 +697,8 @@ class ExtractSignaturesFromPybind11Docstrings(IParser):
 
         type_var_pattern = re.compile(
             r"((?P<name>[a-zA-Z_][a-zA-Z0-9_]*)\s*"
-            r"(:\s*(?P<bound>[a-zA-Z0-9_\s,.[\]|]+)|(?P<constraints>\([a-zA-Z0-9_\s,.[\]|]+\)\s*)?)"
-            r"(?P<default>\s*=\s*[a-zA-Z0-9_\s,.[\]|]+)\s*)(,\s*|$)"
+            r"(:\s*(?P<bound>[a-zA-Z0-9_\s,.[\]|]+)|(?P<constraints>\([a-zA-Z0-9_\s,.[\]|]+\))\s*)?"
+            r"(?P<default>=\s*[a-zA-Z0-9_\s,.[\]|]+)?\s*)(,\s*|$)"
         )
 
         while type_vars:
