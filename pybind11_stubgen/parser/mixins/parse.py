@@ -707,7 +707,7 @@ class ExtractSignaturesFromPybind11Docstrings(IParser):
                 raise ValueError(f"Invalid type variable: {source_vars}")
             type_var_full.append(match.group(1).strip())
             type_var_names.append(match.group("name"))
-            type_vars = type_vars[match.end():]
+            type_vars = type_vars[match.end() :]
 
         return type_var_full, type_var_names
 
@@ -782,7 +782,8 @@ class ExtractSignaturesFromPybind11Docstrings(IParser):
                     type_var_names, lambda: self.parse_args_str(match.group("args"))
                 )
                 returns = self.call_with_local_types(
-                    type_var_names, lambda: self.parse_annotation_str(match.group("returns"))
+                    type_var_names,
+                    lambda: self.parse_annotation_str(match.group("returns")),
                 )
                 overloads.append(
                     Function(
