@@ -686,6 +686,31 @@ class ExtractSignaturesFromPybind11Docstrings(IParser):
             ]
         return ResolvedType(name=qual_name, parameters=parameters)
 
+    def _parse_type_vars(self, type_vars: str | None) -> tuple[list[str], list[str]]:
+        if type_vars is None:
+            return [], []
+        type_vars = type_vars.lstrip()
+        source_vars = type_vars
+
+        type_var_full = []
+        type_var_names = []
+
+        type_var_pattern = re.compile(
+            r"((?P<name>[a-zA-Z_][a-zA-Z0-9_]*)\s*"
+            r"(:\s*(?P<bound>[a-zA-Z0-9_\s,.[\]|]+)|(?P<constraints>\([a-zA-Z0-9_\s,.[\]|]+\)\s*)?)"
+            r"(?P<default>\s*=\s*[a-zA-Z0-9_\s,.[\]|]+)\s*)(,\s*|$)"
+        )
+
+        while type_vars:
+            match = type_var_pattern.match(type_vars)
+            if match is None:
+                raise ValueError(f"Invalid type variable: {source_vars}")
+            type_var_full.append(match.group(1).strip())
+            type_var_names.append(match.group("name"))
+            type_vars = type_vars[match.end():]
+
+        return type_var_full, type_var_names
+
     def parse_function_docstring(
         self, func_name: Identifier, doc_lines: list[str]
     ) -> list[Function]:
@@ -694,7 +719,7 @@ class ExtractSignaturesFromPybind11Docstrings(IParser):
 
         top_signature_regex = re.compile(
             rf"^{func_name}"
-            r"(\[(?P<type_vars>[\w\s,]*)])?"
+            r"(\[(?P<type_vars>[\w\s,=.[\]|]*)])?"
             r"\((?P<args>.*)\)\s*(->\s*(?P<returns>.+))?$"
         )
 
@@ -703,23 +728,19 @@ class ExtractSignaturesFromPybind11Docstrings(IParser):
             return []
 
         if len(doc_lines) < 2 or doc_lines[1] != "Overloaded function.":
-            # TODO: Update to support more complex formats.
-            #  This only supports bare type parameters.
             type_vars_group = match.group("type_vars")
             if sys.version_info < (3, 12) and type_vars_group:
                 # This syntax is not supported before Python 3.12.
                 return []
-            type_vars: list[str] = list(
-                filter(bool, map(str.strip, (type_vars_group or "").split(",")))
-            )
+            type_vars, type_var_names = self._parse_type_vars(type_vars_group)
             args = self.call_with_local_types(
-                type_vars, lambda: self.parse_args_str(match.group("args"))
+                type_var_names, lambda: self.parse_args_str(match.group("args"))
             )
 
             returns_str = match.group("returns")
             if returns_str is not None:
                 returns = self.call_with_local_types(
-                    type_vars, lambda: self.parse_annotation_str(returns_str)
+                    type_var_names, lambda: self.parse_annotation_str(returns_str)
                 )
             else:
                 returns = None
@@ -736,7 +757,7 @@ class ExtractSignaturesFromPybind11Docstrings(IParser):
 
         overload_signature_regex = re.compile(
             rf"^(\s*(?P<overload_number>\d+)\.\s*){func_name}"
-            r"(\[(?P<type_vars>[\w\s,]*)])?"
+            r"(\[(?P<type_vars>[\w\s,=.[\]|]*)])?"
             r"\((?P<args>.*)\)\s*->\s*(?P<returns>.+)$"
         )
 
@@ -755,20 +776,13 @@ class ExtractSignaturesFromPybind11Docstrings(IParser):
                     continue
                 overloads[-1].doc = self._strip_empty_lines(doc_lines[doc_start:i])
                 doc_start = i + 1
-                # TODO: Update to support more complex formats.
-                #  This only supports bare type parameters.
 
-                type_vars: list[str] = list(
-                    filter(
-                        bool,
-                        map(str.strip, (type_vars_group or "").split(",")),
-                    )
-                )
+                type_vars, type_var_names = self._parse_type_vars(type_vars_group or "")
                 args = self.call_with_local_types(
-                    type_vars, lambda: self.parse_args_str(match.group("args"))
+                    type_var_names, lambda: self.parse_args_str(match.group("args"))
                 )
                 returns = self.call_with_local_types(
-                    type_vars, lambda: self.parse_annotation_str(match.group("returns"))
+                    type_var_names, lambda: self.parse_annotation_str(match.group("returns"))
                 )
                 overloads.append(
                     Function(
